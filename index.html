@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="北鉄レーダー" />
+  <meta name="theme-color" content="#070B14" />
+  <title>北鉄レーダー | 石北・宗谷・釧網本線 5km接近＆時刻表</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Full-bleed Map Canvas -->
+    <div id="map-container" class="map-container">
+      <div id="leaflet-map" class="map-layer"></div>
+      <div id="google-map" class="map-layer hidden"></div>
+    </div>
+
+    <!-- Top Floating HUD -->
+    <header class="top-hud">
+      <div class="hud-row">
+        <div id="proximity-pill" class="glass-pill proximity-pill status-inside">
+          <span class="pulse-dot"></span>
+          <div class="proximity-text">
+            <span id="proximity-label" class="proximity-label">線路から 5km 圏内</span>
+            <span id="proximity-sub" class="proximity-sub">測位中...</span>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <button id="btn-pick-mode" class="icon-btn glass-btn" title="地図をタップして任意地点を指定" aria-label="地図をタップして任意地点を指定">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+          </button>
+          <button id="btn-gps" class="icon-btn glass-btn" title="現在地を取得" aria-label="現在地を取得">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+              <circle cx="12" cy="12" r="7" stroke-dasharray="3 3" opacity="0.6"></circle>
+            </svg>
+          </button>
+          <button id="btn-settings" class="icon-btn glass-btn" title="設定・Google Maps API" aria-label="設定">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Line Filter Chips + Map Style Switcher -->
+      <div class="line-chips-row">
+        <button class="line-chip active" data-line="all">全3路線</button>
+        <button class="line-chip" data-line="sekihoku"><span class="chip-dot dot-sekihoku"></span>石北本線</button>
+        <button class="line-chip" data-line="soya"><span class="chip-dot dot-soya"></span>宗谷本線</button>
+        <button class="line-chip" data-line="senmo"><span class="chip-dot dot-senmo"></span>釧網本線</button>
+        <span id="map-engine-badge" class="engine-badge">国土地理院</span>
+      </div>
+
+      <!-- Map Layer Style + Coordinate Bar -->
+      <div class="map-tools-row">
+        <div class="map-style-segment glass-pill" role="group" aria-label="地図の種類を切替">
+          <button class="style-btn active" data-style="dark">ダーク</button>
+          <button class="style-btn" data-style="standard">標準</button>
+          <button class="style-btn" data-style="satellite">航空写真</button>
+        </div>
+        <button id="btn-copy-coord" class="coord-pill glass-pill" title="クリックで現在の座標をコピー">
+          <span id="coord-display" class="mono-coord">43.81200, 143.90350</span>
+          <span class="copy-tag">コピー</span>
+        </button>
+      </div>
+
+      <!-- Pick Mode Hint Banner -->
+      <div id="pick-mode-banner" class="pick-banner hidden">
+        <span>📍 地図上の任意の場所をタップして座標を取得</span>
+        <button id="btn-cancel-pick" class="pick-cancel-btn">完了</button>
+      </div>
+
+      <!-- Compact Simulation / Clock Bar -->
+      <div class="sim-bar glass-pill">
+        <div class="sim-clock">
+          <span class="sim-clock-label">時刻</span>
+          <span id="clock-display" class="mono-time">08:35</span>
+        </div>
+        <select id="preset-location" class="sim-select" aria-label="模擬位置を選択">
+          <option value="gps">📍 実GPS</option>
+          <option value="custom" hidden>📌 任意指定座標</option>
+          <option value="kitami" selected>📍 北見駅付近（石北本線 0.9km）</option>
+          <option value="asahikawa">📍 旭川駅付近（石北・宗谷 0.4km）</option>
+          <option value="engaru">📍 遠軽駅付近（石北本線 1.2km）</option>
+          <option value="abashiri">📍 網走駅付近（石北・釧網 0.6km）</option>
+          <option value="nayoro">📍 名寄駅付近（宗谷本線 0.8km）</option>
+          <option value="otoineppu">📍 音威子府付近（宗谷本線 2.3km）</option>
+          <option value="wakkanai">📍 稚内駅付近（宗谷本線 0.5km）</option>
+          <option value="kitahama">📍 北浜駅付近（釧網本線 0.4km）</option>
+          <option value="mashu">📍 摩周駅付近（釧網本線 1.1km）</option>
+          <option value="kushiro_shitsugen">📍 釧路湿原付近（釧網本線 1.8km）</option>
+          <option value="outside">🚫 サロマ湖中央（5km圏外テスト）</option>
+        </select>
+        <button id="btn-sim-speed" class="speed-btn" title="時刻シミュレーション速度">1x</button>
+      </div>
+    </header>
+
+    <!-- Bottom Interactive Glass Sheet -->
+    <section id="bottom-sheet" class="bottom-sheet state-mid">
+      <div id="sheet-handle" class="sheet-handle-area" role="button" tabindex="0" aria-label="シートの高さを切替">
+        <div class="sheet-handle-bar"></div>
+      </div>
+
+      <!-- Tab Bar -->
+      <nav class="sheet-tabs" role="tablist">
+        <button class="sheet-tab active" data-tab="radar" role="tab">
+          <span>接近レーダー</span>
+        </button>
+        <button class="sheet-tab" data-tab="timetable" role="tab">
+          <span>時刻表</span>
+        </button>
+        <button class="sheet-tab" data-tab="live" role="tab">
+          <span>走行中 <span id="live-count-badge" class="count-badge">0</span></span>
+        </button>
+      </nav>
+
+      <!-- Scrollable Sheet Body -->
+      <div class="sheet-content">
+        <!-- JR北海道 公式運行情報・遅延バナー -->
+        <div id="jr-delay-banner" class="jr-banner status-normal"></div>
+
+        <!-- TAB 1: Proximity Radar & Next Trains -->
+        <div id="tab-radar" class="tab-panel active">
+          <div id="radar-status-card" class="nearest-card">
+            <!-- Dynamically populated -->
+          </div>
+          <div class="section-header">
+            <h2 class="section-title">最寄り駅の直近 停車・通過列車</h2>
+            <label class="toggle-inline">
+              <input type="checkbox" id="toggle-radar-pass" checked />
+              <span>通過も表示</span>
+            </label>
+          </div>
+          <div id="radar-train-list" class="train-list"></div>
+        </div>
+
+        <!-- TAB 2: Full Station Timetable -->
+        <div id="tab-timetable" class="tab-panel">
+          <div class="tt-controls">
+            <select id="tt-line-select" class="tt-select" aria-label="路線を選択">
+              <option value="sekihoku">石北本線（旭川〜網走）</option>
+              <option value="soya">宗谷本線（旭川〜稚内）</option>
+              <option value="senmo">釧網本線（網走〜釧路）</option>
+            </select>
+            <select id="tt-station-select" class="tt-select" aria-label="駅を選択"></select>
+          </div>
+          <div class="tt-subcontrols">
+            <div class="dir-segment" role="group">
+              <button class="dir-btn active" data-dir="all">全方面</button>
+              <button class="dir-btn" data-dir="down" id="dir-down-label">下り</button>
+              <button class="dir-btn" data-dir="up" id="dir-up-label">上り</button>
+            </div>
+            <label class="toggle-inline">
+              <input type="checkbox" id="toggle-tt-pass" checked />
+              <span>通過表示</span>
+            </label>
+          </div>
+          <div id="tt-station-meta" class="tt-meta-bar"></div>
+          <div id="tt-list" class="timetable-list"></div>
+        </div>
+
+        <!-- TAB 3: Live Running Trains -->
+        <div id="tab-live" class="tab-panel">
+          <div class="section-header">
+            <h2 class="section-title">現在走行中の列車（推定位置）</h2>
+            <span class="hint-text">タップで地図追跡</span>
+          </div>
+          <div id="live-train-list" class="train-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Train Detail Drawer / Modal -->
+    <div id="train-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card glass-modal">
+        <div class="modal-header">
+          <div id="train-modal-title-wrap"></div>
+          <button id="btn-close-train-modal" class="close-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div id="train-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Settings / Google Maps API Modal -->
+    <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card glass-modal">
+        <div class="modal-header">
+          <h3 class="modal-title">設定・Google Maps連携</h3>
+          <button id="btn-close-settings" class="close-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="setting-group">
+            <label class="setting-label" for="delay-mode-select">JR北海道 運行情報・遅延反映</label>
+            <p class="setting-desc">通常はJR北海道公式HP（列車運行情報）を自動取得します。平常運転時に遅延補正UIを確認したい場合はテストシナリオを選択できます。</p>
+            <div class="input-row">
+              <select id="delay-mode-select" class="tt-select" style="flex:1;">
+                <option value="live">JR北海道公式（リアルタイム取得）</option>
+                <option value="sekihoku_18">テスト: 石北本線 +18分遅れ（鹿と接触）</option>
+                <option value="soya_25">テスト: 宗谷本線 +25分遅れ（大雪・除雪）</option>
+                <option value="all_delay">テスト: 3路線遅延（石北+15 / 宗谷+22 / 釧網+12）</option>
+              </select>
+              <button id="btn-refresh-jr" class="primary-btn">更新</button>
+            </div>
+            <div id="jr-official-meta" class="status-msg" style="color:#94A3B8;"></div>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-label" for="custom-coord-input">任意の座標を直接指定（緯度, 経度）</label>
+            <p class="setting-desc">Googleマップでコピーした座標（例: <code>43.8804, 143.1846</code>）をそのまま貼り付けて移動できます。</p>
+            <div class="input-row">
+              <input id="custom-coord-input" type="text" class="text-input" placeholder="43.8804, 143.1846" autocomplete="off" />
+              <button id="btn-apply-coord" class="primary-btn">移動</button>
+            </div>
+            <div id="coord-status-msg" class="status-msg"></div>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-label" for="gmaps-api-key">Google Maps JavaScript APIキー</label>
+            <p class="setting-desc">APIキーを設定すると、アプリ内の地図がGoogle Maps（ダーク鉄道スタイル）に切り替わります。未設定時は無料のDark Mapで動作し、各駅からGoogleマップアプリへ直接連携できます。</p>
+            <div class="input-row">
+              <input id="gmaps-api-key" type="password" class="text-input" placeholder="AIzaSy..." autocomplete="off" />
+              <button id="btn-save-gmaps" class="primary-btn">適用</button>
+            </div>
+            <div id="gmaps-status-msg" class="status-msg"></div>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-label" for="sim-time-slider">時刻シミュレーション（動作確認用）</label>
+            <div class="slider-row">
+              <input id="sim-time-slider" type="range" min="300" max="1410" step="1" value="515" />
+              <span id="sim-time-value" class="mono-time">08:35</span>
+            </div>
+            <div class="quick-time-row">
+              <button class="chip-small" data-time="420">07:00</button>
+              <button class="chip-small" data-time="540">09:00</button>
+              <button class="chip-small" data-time="780">13:00</button>
+              <button class="chip-small" data-time="1050">17:30</button>
+              <button class="chip-small" data-time="now">現在時刻</button>
+            </div>
+          </div>
+
+          <div class="setting-group info-box">
+            <div class="info-title">📱 iPhoneでアプリとして使う方法</div>
+            <ol class="info-steps">
+              <li>このページをiPhoneの <strong>Safari</strong> で開きます</li>
+              <li>画面下部の <strong>共有ボタン（□↑）</strong> をタップ</li>
+              <li><strong>「ホーム画面に追加」</strong> を選ぶとフルスクリーンアプリとして起動できます</li>
+            </ol>
+            <p class="setting-note">※GPS測位をiPhone実機で使うにはHTTPS配信（GitHub Pages / Cloudflare Pages / Netlify等）が必要です。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
